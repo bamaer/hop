@@ -18,12 +18,16 @@
 
 package org.apache.hop.reflection.workflow.transform;
 
+import lombok.Getter;
+import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -43,6 +47,22 @@ public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, Work
 
   @HopMetadataProperty(key = "log_transforms")
   private boolean loggingActionResults;
+
+  /** Output the parameters of the logged workflow and their values, as JSON */
+  @Getter
+  @Setter
+  @HopMetadataProperty(key = "include_parameters")
+  private boolean includingParameters;
+
+  /**
+   * A regular expression: the variables of the logged workflow whose names match it are output as
+   * JSON. It is resolved against the logged workflow, so each workflow can set its own. Empty means
+   * no variables field.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(key = "variables_pattern")
+  private String variablesPattern;
 
   public WorkflowLoggingMeta() {
     super();
@@ -108,6 +128,16 @@ public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, Work
     // Workflow status description
     inputRowMeta.addValueMeta(new ValueMetaString("workflowStatusDescription", 32, -1));
 
+    // Parameters of the workflow
+    if (includingParameters) {
+      inputRowMeta.addValueMeta(compactJson("workflowParameters"));
+    }
+
+    // Variables of the workflow, selected by name
+    if (isIncludingVariables()) {
+      inputRowMeta.addValueMeta(compactJson("workflowVariables"));
+    }
+
     if (loggingActionResults) {
       // Name of the action
       inputRowMeta.addValueMeta(new ValueMetaString("actionName"));
@@ -164,5 +194,19 @@ public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, Work
    */
   public void setLoggingActionResults(boolean loggingActionResults) {
     this.loggingActionResults = loggingActionResults;
+  }
+
+  /**
+   * @return true when the output has a variables field
+   */
+  public boolean isIncludingVariables() {
+    return StringUtils.isNotEmpty(variablesPattern);
+  }
+
+  /** A JSON field written on one line, as suits a log table or file */
+  private static ValueMetaJson compactJson(String name) {
+    ValueMetaJson valueMeta = new ValueMetaJson(name);
+    valueMeta.setPrettyPrinting(false);
+    return valueMeta;
   }
 }

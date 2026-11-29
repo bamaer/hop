@@ -18,11 +18,15 @@
 
 package org.apache.hop.reflection.pipeline.transform;
 
+import lombok.Getter;
+import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -42,6 +46,22 @@ public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, Pipe
 
   @HopMetadataProperty(key = "log_transforms")
   private boolean loggingTransforms;
+
+  /** Output the parameters of the logged pipeline and their values, as JSON */
+  @Getter
+  @Setter
+  @HopMetadataProperty(key = "include_parameters")
+  private boolean includingParameters;
+
+  /**
+   * A regular expression: the variables of the logged pipeline whose names match it are output as
+   * JSON. It is resolved against the logged pipeline, so each pipeline can set its own. Empty means
+   * no variables field.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(key = "variables_pattern")
+  private String variablesPattern;
 
   public PipelineLoggingMeta() {
     super();
@@ -106,6 +126,16 @@ public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, Pipe
 
     // Pipeline status description
     inputRowMeta.addValueMeta(new ValueMetaString("pipelineStatusDescription", 32, -1));
+
+    // Parameters of the pipeline
+    if (includingParameters) {
+      inputRowMeta.addValueMeta(compactJson("pipelineParameters"));
+    }
+
+    // Variables of the pipeline, selected by name
+    if (isIncludingVariables()) {
+      inputRowMeta.addValueMeta(compactJson("pipelineVariables"));
+    }
 
     if (loggingTransforms) {
       // Name of the transform
@@ -178,5 +208,19 @@ public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, Pipe
    */
   public void setLoggingTransforms(boolean loggingTransforms) {
     this.loggingTransforms = loggingTransforms;
+  }
+
+  /**
+   * @return true when the output has a variables field
+   */
+  public boolean isIncludingVariables() {
+    return StringUtils.isNotEmpty(variablesPattern);
+  }
+
+  /** A JSON field written on one line, as suits a log table or file */
+  private static ValueMetaJson compactJson(String name) {
+    ValueMetaJson valueMeta = new ValueMetaJson(name);
+    valueMeta.setPrettyPrinting(false);
+    return valueMeta;
   }
 }

@@ -31,6 +31,7 @@ import org.apache.hop.pipeline.engine.IEngineComponent;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.reflection.LoggedValues;
 
 public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, PipelineLoggingData> {
   private IPipelineEngine<PipelineMeta> loggingPipeline;
@@ -104,6 +105,18 @@ public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, Pipeline
 
     // Pipeline status description
     pipelineRow[index++] = loggingPipeline.getStatusDescription();
+
+    // Parameters of the pipeline
+    if (meta.isIncludingParameters()) {
+      pipelineRow[index++] = LoggedValues.parameters(loggingPipeline);
+    }
+
+    // Variables of the pipeline whose names match the pattern, resolved against the pipeline
+    if (meta.isIncludingVariables()) {
+      pipelineRow[index++] =
+          LoggedValues.variables(
+              loggingPipeline, loggingPipeline.resolve(meta.getVariablesPattern()));
+    }
 
     int startIndex = index;
 

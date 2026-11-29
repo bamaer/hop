@@ -17,12 +17,14 @@
 
 package org.apache.hop.reflection.pipeline.transform;
 
+import org.apache.hop.core.Const;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
+import org.apache.hop.ui.core.widget.TextVar;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ModifyListener;
@@ -39,6 +41,8 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
 
   private final PipelineLoggingMeta input;
   private Button wLoggingTransforms;
+  private Button wIncludingParameters;
+  private TextVar wVariablesPattern;
 
   public PipelineLoggingDialog(
       Shell parent,
@@ -78,6 +82,47 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
     fdLoggingTransforms.right = new FormAttachment(100, 0);
     wLoggingTransforms.setLayoutData(fdLoggingTransforms);
 
+    // Include parameters line
+    Label wlIncludingParameters = new Label(shell, SWT.RIGHT);
+    wlIncludingParameters.setText(
+        BaseMessages.getString(PKG, "PipelineLoggingDialog.IncludingParameters.Label"));
+    PropsUi.setLook(wlIncludingParameters);
+    FormData fdlIncludingParameters = new FormData();
+    fdlIncludingParameters.left = new FormAttachment(0, 0);
+    fdlIncludingParameters.right = new FormAttachment(middle, -margin);
+    fdlIncludingParameters.top = new FormAttachment(wLoggingTransforms, margin);
+    wlIncludingParameters.setLayoutData(fdlIncludingParameters);
+    wIncludingParameters = new Button(shell, SWT.CHECK | SWT.LEFT);
+    PropsUi.setLook(wIncludingParameters);
+    wIncludingParameters.setToolTipText(
+        BaseMessages.getString(PKG, "PipelineLoggingDialog.IncludingParameters.Tooltip"));
+    FormData fdIncludingParameters = new FormData();
+    fdIncludingParameters.left = new FormAttachment(middle, 0);
+    fdIncludingParameters.top = new FormAttachment(wlIncludingParameters, 0, SWT.CENTER);
+    fdIncludingParameters.right = new FormAttachment(100, 0);
+    wIncludingParameters.setLayoutData(fdIncludingParameters);
+
+    // Variables pattern line
+    Label wlVariablesPattern = new Label(shell, SWT.RIGHT);
+    wlVariablesPattern.setText(
+        BaseMessages.getString(PKG, "PipelineLoggingDialog.VariablesPattern.Label"));
+    PropsUi.setLook(wlVariablesPattern);
+    FormData fdlVariablesPattern = new FormData();
+    fdlVariablesPattern.left = new FormAttachment(0, 0);
+    fdlVariablesPattern.right = new FormAttachment(middle, -margin);
+    fdlVariablesPattern.top = new FormAttachment(wIncludingParameters, margin);
+    wlVariablesPattern.setLayoutData(fdlVariablesPattern);
+    wVariablesPattern = new TextVar(variables, shell, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    PropsUi.setLook(wVariablesPattern);
+    wVariablesPattern.setToolTipText(
+        BaseMessages.getString(PKG, "PipelineLoggingDialog.VariablesPattern.Tooltip"));
+    wVariablesPattern.addModifyListener(lsMod);
+    FormData fdVariablesPattern = new FormData();
+    fdVariablesPattern.left = new FormAttachment(middle, 0);
+    fdVariablesPattern.top = new FormAttachment(wlVariablesPattern, 0, SWT.CENTER);
+    fdVariablesPattern.right = new FormAttachment(100, 0);
+    wVariablesPattern.setLayoutData(fdVariablesPattern);
+
     getData();
     focusTransformName();
     BaseDialog.defaultShellHandling(shell, c -> ok(), c -> cancel());
@@ -88,6 +133,8 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
   /** Copy information from the meta-data input to the dialog fields. */
   public void getData() {
     wLoggingTransforms.setSelection(input.isLoggingTransforms());
+    wIncludingParameters.setSelection(input.isIncludingParameters());
+    wVariablesPattern.setText(Const.NVL(input.getVariablesPattern(), ""));
   }
 
   private void cancel() {
@@ -104,6 +151,8 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
     transformName = wTransformName.getText(); // return value
 
     input.setLoggingTransforms(wLoggingTransforms.getSelection());
+    input.setIncludingParameters(wIncludingParameters.getSelection());
+    input.setVariablesPattern(wVariablesPattern.getText());
 
     dispose();
   }

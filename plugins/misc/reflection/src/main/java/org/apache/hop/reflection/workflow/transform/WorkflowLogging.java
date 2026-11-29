@@ -32,6 +32,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.reflection.LoggedValues;
 import org.apache.hop.workflow.ActionResult;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.engine.IWorkflowEngine;
@@ -113,6 +114,18 @@ public class WorkflowLogging extends BaseTransform<WorkflowLoggingMeta, Workflow
 
     // Workflow status description
     pipelineRow[index++] = loggingWorkflow.getStatusDescription();
+
+    // Parameters of the workflow
+    if (meta.isIncludingParameters()) {
+      pipelineRow[index++] = LoggedValues.parameters(loggingWorkflow);
+    }
+
+    // Variables of the workflow whose names match the pattern, resolved against the workflow
+    if (meta.isIncludingVariables()) {
+      pipelineRow[index++] =
+          LoggedValues.variables(
+              loggingWorkflow, loggingWorkflow.resolve(meta.getVariablesPattern()));
+    }
 
     int startIndex = index;
 
