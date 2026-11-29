@@ -106,6 +106,8 @@ public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, Pipeline
     // Pipeline status description
     pipelineRow[index++] = loggingPipeline.getStatusDescription();
 
+    int jsonStart = index;
+
     // Parameters of the pipeline
     if (meta.isIncludingParameters()) {
       pipelineRow[index++] = LoggedValues.parameters(loggingPipeline);
@@ -133,6 +135,11 @@ public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, Pipeline
       for (IEngineComponent component : components) {
         index = startIndex;
         Object[] transformRow = RowDataUtil.createResizedCopy(pipelineRow, outputRowMeta.size());
+
+        // Each row gets its own parameters and variables
+        for (int i = jsonStart; i < startIndex; i++) {
+          transformRow[i] = LoggedValues.copy(transformRow[i]);
+        }
 
         // Name of the transform
         transformRow[index++] = component.getName();

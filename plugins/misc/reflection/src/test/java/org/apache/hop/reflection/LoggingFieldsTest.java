@@ -21,8 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -108,6 +110,37 @@ class LoggingFieldsTest {
     assertEquals("workflowVariables", rowMeta.getValueMeta(status + 2).getName());
     assertEquals(IValueMeta.TYPE_JSON, rowMeta.getValueMeta(status + 2).getType());
     assertEquals("actionName", rowMeta.getValueMeta(status + 3).getName());
+  }
+
+  @Test
+  void checkReportsAnInvalidPattern() {
+    PipelineLoggingMeta pipelineMeta = new PipelineLoggingMeta();
+    pipelineMeta.setVariablesPattern("LOG_(.*");
+    WorkflowLoggingMeta workflowMeta = new WorkflowLoggingMeta();
+    workflowMeta.setVariablesPattern("LOG_(.*");
+
+    assertEquals(1, check(pipelineMeta).size());
+    assertEquals(ICheckResult.TYPE_RESULT_ERROR, check(pipelineMeta).get(0).getType());
+    assertEquals(1, check(workflowMeta).size());
+  }
+
+  @Test
+  void checkAcceptsAValidPatternOrOneOnlyTheLoggedPipelineSets() {
+    PipelineLoggingMeta meta = new PipelineLoggingMeta();
+    meta.setVariablesPattern("LOG_.*");
+    assertTrue(check(meta).isEmpty());
+
+    meta.setVariablesPattern("${LOG_VARIABLES}");
+    assertTrue(check(meta).isEmpty());
+
+    meta.setVariablesPattern(null);
+    assertTrue(check(meta).isEmpty());
+  }
+
+  private static List<ICheckResult> check(BaseTransformMeta<?, ?> meta) {
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(remarks, null, null, null, null, null, null, new Variables(), null);
+    return remarks;
   }
 
   private static IRowMeta fields(BaseTransformMeta<?, ?> meta) throws Exception {

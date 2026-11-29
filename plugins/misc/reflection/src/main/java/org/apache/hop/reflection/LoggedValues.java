@@ -64,21 +64,20 @@ public final class LoggedValues {
    * The variables of the logged pipeline or workflow whose names match the pattern as a whole.
    *
    * @param logged the variables of the pipeline or workflow being logged
-   * @param pattern a regular expression, already resolved; empty means no variables at all and
-   *     gives null
-   * @return the matching variables, or null when the pattern is empty
+   * @param pattern a regular expression, already resolved. Empty, or still holding a variable the
+   *     logged pipeline or workflow does not set, means no variables at all and gives null.
+   * @return the matching variables, or null when there is no pattern
    * @throws HopException when the pattern is not a valid regular expression
    */
   public static ObjectNode variables(IVariables logged, String pattern) throws HopException {
-    if (StringUtils.isEmpty(pattern)) {
+    if (!hasPattern(pattern)) {
       return null;
     }
     Pattern compiled;
     try {
       compiled = Pattern.compile(pattern);
     } catch (PatternSyntaxException e) {
-      throw new HopException(
-          "The variables to include, '" + pattern + "', is not a valid regular expression", e);
+      throw new HopException(invalidPatternMessage(pattern), e);
     }
     Map<String, String> values = new TreeMap<>();
     for (String name : logged.getVariableNames()) {
@@ -87,6 +86,42 @@ public final class LoggedValues {
       }
     }
     return toJson(values);
+  }
+
+  /**
+   * Checks the pattern as it can be checked where the logging pipeline is edited.
+   *
+   * @param pattern the pattern, resolved as far as possible
+   * @return why the pattern is not a valid regular expression, or null when it is, is empty, or
+   *     still holds a variable that only the logged pipeline or workflow sets
+   */
+  public static String checkPattern(String pattern) {
+    if (!hasPattern(pattern)) {
+      return null;
+    }
+    try {
+      Pattern.compile(pattern);
+      return null;
+    } catch (PatternSyntaxException e) {
+      return invalidPatternMessage(pattern) + ": " + e.getDescription();
+    }
+  }
+
+  /**
+   * A copy of a JSON value for each row, when one log event gives several rows: a transform
+   * downstream that changes the value of one row then leaves the others alone.
+   */
+  public static Object copy(Object value) {
+    return value instanceof ObjectNode node ? node.deepCopy() : value;
+  }
+
+  /** An unresolved variable stays in the pattern as it is: that is no pattern, not a bad one */
+  private static boolean hasPattern(String pattern) {
+    return StringUtils.isNotEmpty(pattern) && !pattern.contains("${");
+  }
+
+  private static String invalidPatternMessage(String pattern) {
+    return "The variables to include, '" + pattern + "', is not a valid regular expression";
   }
 
   private static ObjectNode toJson(Map<String, String> values) {

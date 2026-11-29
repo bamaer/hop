@@ -18,11 +18,18 @@
 
 package org.apache.hop.reflection.workflow.transform;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.CheckResult;
+import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.core.gui.plugin.GuiElementType;
+import org.apache.hop.core.gui.plugin.GuiPlugin;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaDate;
@@ -32,8 +39,10 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.reflection.LoggedValues;
 
 @Transform(
     id = "WorkflowLogging",
@@ -43,14 +52,35 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/workflow-logging.html",
     image = "workflow-log.svg",
     keywords = "i18n::WorkflowLoggingMeta.keyword")
+@Getter
+@Setter
+@GuiPlugin
 public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, WorkflowLoggingData> {
 
+  public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "WORKFLOW_LOGGING_DIALOG_OPTIONS";
+
+  @GuiWidgetElement(
+      id = "loggingActionResults",
+      order = "0100",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::WorkflowLoggingDialog.LoggingActions.Label",
+      toolTip = "i18n::WorkflowLoggingDialog.LoggingActions.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::WorkflowLoggingDialog.Group.Options")
   @HopMetadataProperty(key = "log_transforms")
   private boolean loggingActionResults;
 
   /** Output the parameters of the logged workflow and their values, as JSON */
-  @Getter
-  @Setter
+  @GuiWidgetElement(
+      id = "includingParameters",
+      order = "0200",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::WorkflowLoggingDialog.IncludingParameters.Label",
+      toolTip = "i18n::WorkflowLoggingDialog.IncludingParameters.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::WorkflowLoggingDialog.Group.Options")
   @HopMetadataProperty(key = "include_parameters")
   private boolean includingParameters;
 
@@ -59,8 +89,15 @@ public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, Work
    * JSON. It is resolved against the logged workflow, so each workflow can set its own. Empty means
    * no variables field.
    */
-  @Getter
-  @Setter
+  @GuiWidgetElement(
+      id = "variablesPattern",
+      order = "0300",
+      type = GuiElementType.TEXT,
+      label = "i18n::WorkflowLoggingDialog.VariablesPattern.Label",
+      toolTip = "i18n::WorkflowLoggingDialog.VariablesPattern.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::WorkflowLoggingDialog.Group.Options")
   @HopMetadataProperty(key = "variables_pattern")
   private String variablesPattern;
 
@@ -180,20 +217,21 @@ public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, Work
     }
   }
 
-  /**
-   * Gets loggingTransforms
-   *
-   * @return value of loggingTransforms
-   */
-  public boolean isLoggingActionResults() {
-    return loggingActionResults;
-  }
-
-  /**
-   * @param loggingActionResults The loggingTransforms to set
-   */
-  public void setLoggingActionResults(boolean loggingActionResults) {
-    this.loggingActionResults = loggingActionResults;
+  @Override
+  public void check(
+      List<ICheckResult> remarks,
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      IRowMeta prev,
+      String[] input,
+      String[] output,
+      IRowMeta info,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider) {
+    String error = LoggedValues.checkPattern(variables.resolve(variablesPattern));
+    if (error != null) {
+      remarks.add(new CheckResult(ICheckResult.TYPE_RESULT_ERROR, error, transformMeta));
+    }
   }
 
   /**

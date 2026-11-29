@@ -11,6 +11,9 @@
   "pipelinesToLog": [
     {
       "pipelineToLogFilename": "${PROJECT_HOME}/004-child.hpl"
+    },
+    {
+      "pipelineToLogFilename": "${PROJECT_HOME}/004-other.hpl"
     }
   ],
   "failParentOnLoggingFailure": true

@@ -115,6 +115,8 @@ public class WorkflowLogging extends BaseTransform<WorkflowLoggingMeta, Workflow
     // Workflow status description
     pipelineRow[index++] = loggingWorkflow.getStatusDescription();
 
+    int jsonStart = index;
+
     // Parameters of the workflow
     if (meta.isIncludingParameters()) {
       pipelineRow[index++] = LoggedValues.parameters(loggingWorkflow);
@@ -144,6 +146,11 @@ public class WorkflowLogging extends BaseTransform<WorkflowLoggingMeta, Workflow
         index = startIndex;
         result = actionResult.getResult();
         Object[] transformRow = RowDataUtil.createResizedCopy(pipelineRow, outputRowMeta.size());
+
+        // Each row gets its own parameters and variables
+        for (int i = jsonStart; i < startIndex; i++) {
+          transformRow[i] = LoggedValues.copy(transformRow[i]);
+        }
 
         // Name of the action
         transformRow[index++] = actionResult.getActionName();

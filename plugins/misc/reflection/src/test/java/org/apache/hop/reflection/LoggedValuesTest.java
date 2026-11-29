@@ -18,9 +18,12 @@
 package org.apache.hop.reflection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.parameters.INamedParameterDefinitions;
 import org.apache.hop.core.parameters.INamedParameters;
@@ -83,7 +86,41 @@ class LoggedValuesTest {
   void anInvalidPatternSaysSo() {
     HopException e =
         assertThrows(HopException.class, () -> LoggedValues.variables(new Variables(), "LOG_(.*"));
-    assertEquals(true, e.getMessage().contains("'LOG_(.*', is not a valid regular expression"));
+    assertTrue(e.getMessage().contains("'LOG_(.*', is not a valid regular expression"));
+  }
+
+  @Test
+  void aPatternWithAnUnsetVariableGivesNoVariables() throws Exception {
+    IVariables variables = new Variables();
+    variables.setVariable("LOG_A", "a");
+
+    // Hop leaves a variable it cannot resolve as it is: that is no pattern, not an invalid one
+    assertNull(LoggedValues.variables(variables, variables.resolve("${LOG_VARIABLES}")));
+    assertNull(LoggedValues.variables(variables, variables.resolve("LOG_${SUFFIX}")));
+  }
+
+  @Test
+  void checkPatternOnlyReportsInvalidExpressions() {
+    assertNull(LoggedValues.checkPattern(null));
+    assertNull(LoggedValues.checkPattern(""));
+    assertNull(LoggedValues.checkPattern("LOG_.*"));
+    assertNull(LoggedValues.checkPattern("${LOG_VARIABLES}"));
+    String error = LoggedValues.checkPattern("LOG_(.*");
+    assertTrue(error.startsWith("The variables to include, 'LOG_(.*', is not a valid"), error);
+  }
+
+  @Test
+  void copyGivesEachRowItsOwnJson() throws Exception {
+    IVariables variables = new Variables();
+    variables.setVariable("LOG_A", "a");
+    ObjectNode original = LoggedValues.variables(variables, "LOG_.*");
+
+    ObjectNode copy = (ObjectNode) LoggedValues.copy(original);
+    copy.put("LOG_B", "b");
+
+    assertNotSame(original, copy);
+    assertEquals("{\"LOG_A\":\"a\"}", original.toString());
+    assertNull(LoggedValues.copy(null));
   }
 
   /** Variables and parameters, as a pipeline or workflow engine has them. */
