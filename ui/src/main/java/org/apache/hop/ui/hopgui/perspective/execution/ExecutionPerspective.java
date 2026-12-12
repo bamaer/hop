@@ -233,6 +233,29 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   private boolean closingAllTabs;
 
   /**
+   * True while the tabs of deleted executions close. The tree then keeps the selection from before
+   * the delete instead of following the tab that becomes active.
+   */
+  private boolean closingDeletedTabs;
+
+  /**
+   * A row in the execution tree: a location, or an execution in it when the ID is set.
+   *
+   * @param locationName the name of the execution information location
+   * @param executionId the ID of the execution, or null for the location row
+   */
+  record TreeKey(String locationName, String executionId) {}
+
+  /**
+   * The rows selected in the tree before it is rebuilt.
+   *
+   * @param keys the selected locations and executions
+   * @param empty true when no row was selected at all. A selected error row counts as a selection,
+   *     but it cannot be selected again.
+   */
+  record TreeSelection(List<TreeKey> keys, boolean empty) {}
+
+  /**
    * Gets locationMap
    *
    * @return value of locationMap
@@ -508,9 +531,10 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
             onTabClose(event);
           }
         });
-    // Highlight the execution of the selected tab in the tree (issue #2277)
+    // Highlight the execution of the selected tab in the tree (issue #2277). The folder also sends
+    // this event when the selected tab closes and another one takes its place, in SWT and RAP.
     //
-    tabFolder.addListener(SWT.Selection, e -> selectInTree(getActiveViewer()));
+    tabFolder.addListener(SWT.Selection, e -> selectActiveViewerInTree());
     PropsUi.setLook(tabFolder, Props.WIDGET_STYLE_TAB);
 
     // Show/Hide tree
@@ -649,37 +673,43 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   }
 
   /**
-   * @return location name and execution ID of every execution selected in the tree
+   * @return the locations and executions selected in the tree
    */
-  List<String[]> selectedExecutionKeys() {
-    List<String[]> keys = new ArrayList<>();
+  TreeSelection selectedTreeRows() {
+    List<TreeKey> keys = new ArrayList<>();
     if (tree == null || tree.isDisposed()) {
-      return keys;
+      return new TreeSelection(keys, true);
     }
-    for (TreeItem item : tree.getSelection()) {
+    TreeItem[] selection = tree.getSelection();
+    for (TreeItem item : selection) {
       TreeItem parentItem = item.getParentItem();
-      if (item.getData() instanceof Execution execution
+      if (item.getData() instanceof ExecutionInfoLocation location) {
+        keys.add(new TreeKey(location.getName(), null));
+      } else if (item.getData() instanceof Execution execution
           && parentItem != null
           && parentItem.getData() instanceof ExecutionInfoLocation location) {
-        keys.add(new String[] {location.getName(), execution.getId()});
+        keys.add(new TreeKey(location.getName(), execution.getId()));
       }
     }
-    return keys;
+    return new TreeSelection(keys, selection.length == 0);
   }
 
   /**
-   * Select the given executions again after the tree was rebuilt. When nothing was selected, select
-   * the execution of the active tab. When the selected executions are gone (deleted), nothing is
-   * selected: the next Delete must not remove the execution being viewed.
+   * Select the given rows again after the tree was rebuilt. When nothing was selected, select the
+   * execution of the active tab. Rows that are gone, such as deleted executions, stay unselected:
+   * after a delete, the next Delete must not remove the execution being viewed.
    */
-  void restoreSelectedExecutions(List<String[]> keys) {
-    if (keys.isEmpty()) {
+  void restoreSelection(TreeSelection selection) {
+    if (selection.empty()) {
       selectInTree(getActiveViewer());
       return;
     }
     List<TreeItem> items = new ArrayList<>();
-    for (String[] key : keys) {
-      TreeItem item = findExecutionItem(key[0], key[1]);
+    for (TreeKey key : selection.keys()) {
+      TreeItem item =
+          key.executionId() == null
+              ? findLocationItem(key.locationName())
+              : findExecutionItem(key.locationName(), key.executionId());
       if (item != null) {
         items.add(item);
       }
@@ -726,6 +756,33 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     tree.showItem(item);
     updateSelection();
     return true;
+  }
+
+  /**
+   * Follow the tab that became active in the tree, except while tabs close in bulk or after a
+   * delete.
+   */
+  private void selectActiveViewerInTree() {
+    if (!closingAllTabs && !closingDeletedTabs) {
+      selectInTree(getActiveViewer());
+    }
+  }
+
+  /**
+   * @param locationName the name of the execution information location
+   * @return the tree item of the location, or null if it is not in the tree
+   */
+  private TreeItem findLocationItem(String locationName) {
+    if (locationName == null) {
+      return null;
+    }
+    for (TreeItem locationItem : tree.getItems()) {
+      if (locationItem.getData() instanceof ExecutionInfoLocation location
+          && locationName.equals(location.getName())) {
+        return locationItem;
+      }
+    }
+    return null;
   }
 
   /**
@@ -1034,6 +1091,15 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   @GuiKeyboardShortcut(key = SWT.F5)
   @GuiOsxKeyboardShortcut(key = SWT.F5)
   public void refresh() {
+    refresh(null);
+  }
+
+  /**
+   * Rebuild the tree.
+   *
+   * @param selection the rows to select afterwards, or null to keep the rows selected now
+   */
+  private void refresh(TreeSelection selection) {
     // Only refresh if we're actually displaying anything.
     // Let's be conservative with responsiveness.
     //
@@ -1059,7 +1125,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       locationMap.clear();
 
       tree.setRedraw(false);
-      List<String[]> selectedExecutions = selectedExecutionKeys();
+      TreeSelection selectedRows = selection == null ? selectedTreeRows() : selection;
       tree.removeAll();
 
       // top level: the execution information locations
@@ -1185,9 +1251,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       TreeUtil.setOptimalWidthOnColumns(tree);
       TreeMemory.setExpandedFromMemory(tree, EXECUTION_PERSPECTIVE_TREE);
 
-      // The tree was rebuilt: select the same executions again, or else the one being viewed.
+      // The tree was rebuilt: select the same rows again, or else the execution being viewed.
       //
-      restoreSelectedExecutions(selectedExecutions);
+      restoreSelection(selectedRows);
 
       tree.setRedraw(true);
       updateSelection();
@@ -1709,6 +1775,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       if (!confirmDelete(targets)) {
         return;
       }
+      // Closing the deleted tabs selects the next tab's execution. Restore this selection instead.
+      //
+      TreeSelection selection = selectedTreeRows();
 
       List<ExecutionDeleteSelection.Target> removed = new ArrayList<>();
       HopException[] firstFailure = {null};
@@ -1757,7 +1826,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       }
 
       closeDeletedViewers(removed);
-      refresh();
+      refresh(selection);
       if (firstFailure[0] != null) {
         new ErrorDialog(
             getShell(),
@@ -1857,7 +1926,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     }
   }
 
-  private void closeDeletedViewers(List<ExecutionDeleteSelection.Target> removed) {
+  void closeDeletedViewers(List<ExecutionDeleteSelection.Target> removed) {
     if (tabFolder == null || tabFolder.isDisposed() || removed.isEmpty()) {
       return;
     }
@@ -1873,20 +1942,25 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     }
     List<CTabItem> closing = new ArrayList<>();
     for (CTabItem item : tabFolder.getItems()) {
-      if (item.isDisposed() || !(item.getData() instanceof BaseExecutionViewer viewer)) {
+      if (item.isDisposed() || !(item.getData() instanceof IExecutionViewer viewer)) {
         continue;
       }
       String locationName = viewer.getLocationName();
-      String executionId = viewer.getExecution() == null ? "" : viewer.getExecution().getId();
+      String executionId = Const.NVL(viewer.getLogChannelId(), "");
       if (locationWipes.contains(locationName)
           || executionKeys.contains(toTabKey(locationName, executionId))) {
         closing.add(item);
       }
     }
-    for (CTabItem item : closing) {
-      if (!item.isDisposed()) {
-        closeTab(null, item);
+    closingDeletedTabs = true;
+    try {
+      for (CTabItem item : closing) {
+        if (!item.isDisposed()) {
+          closeTab(null, item);
+        }
       }
+    } finally {
+      closingDeletedTabs = false;
     }
   }
 
@@ -1970,7 +2044,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       // was saved before closeAllFiles; writing here would overwrite it with empty tabs after
       // pipelines/workflows were already closed (issue #7692).
       //
-      if (!closingAllTabs && !hopGui.fileDelegate.isClosing()) {
+      if (!closingAllTabs && isInitialized() && !hopGui.fileDelegate.isClosing()) {
         hopGui.auditDelegate.writeLastOpenFiles();
       }
       // Keep the per-project open-tabs audit in sync when the user closes a single tab.
@@ -1982,12 +2056,6 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     }
     if (!isRemoved && event != null) {
       event.doit = false;
-    }
-
-    // The folder shows another tab now, without a selection event
-    //
-    if (!closingAllTabs) {
-      selectInTree(getActiveViewer());
     }
 
     // If all editor are closed

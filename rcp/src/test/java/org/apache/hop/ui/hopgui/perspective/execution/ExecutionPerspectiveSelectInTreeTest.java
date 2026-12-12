@@ -43,7 +43,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The execution tree highlights the execution shown in the active viewer tab (issue #2277): when a
- * tab is opened or selected, and again after the tree is rebuilt by a refresh.
+ * tab is opened, selected or closed, and after a refresh when nothing was selected. A refresh keeps
+ * the selected rows, and a delete does not move the selection to the next open execution.
  */
 @Tag("uitest")
 class ExecutionPerspectiveSelectInTreeTest extends SwtBotTestBase {
@@ -141,9 +142,9 @@ class ExecutionPerspectiveSelectInTreeTest extends SwtBotTestBase {
     perspective.addViewer(new StubViewer("local", "run-1"));
     tree.setSelection(new TreeItem[] {tree.getItem(0).getItem(1), tree.getItem(1).getItem(0)});
 
-    List<String[]> keys = perspective.selectedExecutionKeys();
+    ExecutionPerspective.TreeSelection rows = perspective.selectedTreeRows();
     buildTree();
-    perspective.restoreSelectedExecutions(keys);
+    perspective.restoreSelection(rows);
 
     TreeItem[] selection = tree.getSelection();
     assertEquals(2, selection.length);
@@ -156,26 +157,88 @@ class ExecutionPerspectiveSelectInTreeTest extends SwtBotTestBase {
     perspective.addViewer(new StubViewer("remote", "run-3"));
     tree.deselectAll();
 
-    List<String[]> keys = perspective.selectedExecutionKeys();
+    ExecutionPerspective.TreeSelection rows = perspective.selectedTreeRows();
     buildTree();
-    perspective.restoreSelectedExecutions(keys);
+    perspective.restoreSelection(rows);
 
     assertSelected("remote", "run-3");
   }
 
   @Test
-  void refreshAfterDeleteDoesNotSelectTheActiveViewer() {
+  void refreshKeepsASelectedLocation() {
     perspective.addViewer(new StubViewer("local", "run-1"));
-    tree.setSelection(tree.getItem(0).getItem(1));
+    tree.setSelection(tree.getItem(1));
 
-    List<String[]> keys = perspective.selectedExecutionKeys();
-    // run-2 was deleted
+    ExecutionPerspective.TreeSelection rows = perspective.selectedTreeRows();
+    buildTree();
+    perspective.restoreSelection(rows);
+
+    assertArrayEquals(new TreeItem[] {tree.getItem(1)}, tree.getSelection());
+  }
+
+  @Test
+  void refreshWithAnErrorRowSelectedDoesNotSelectTheActiveViewer() {
+    perspective.addViewer(new StubViewer("local", "run-1"));
+    TreeItem errorItem = new TreeItem(tree.getItem(1), SWT.NONE);
+    errorItem.setText("Not reachable");
+    tree.setSelection(errorItem);
+
+    ExecutionPerspective.TreeSelection rows = perspective.selectedTreeRows();
+    buildTree();
+    perspective.restoreSelection(rows);
+
+    assertEquals(0, tree.getSelectionCount());
+  }
+
+  /** Delete closes the tab of the deleted execution while another tab stays open. */
+  @Test
+  void deletingTheViewedExecutionSelectsNothing() {
+    perspective.addViewer(new StubViewer("local", "run-1"));
+    perspective.addViewer(new StubViewer("local", "run-2"));
+    TreeItem deleted = tree.getItem(0).getItem(1);
+    assertSelected("local", "run-2");
+
+    ExecutionPerspective.TreeSelection rows = perspective.selectedTreeRows();
+    perspective.closeDeletedViewers(
+        List.of(
+            new ExecutionDeleteSelection.Target(
+                (ExecutionInfoLocation) tree.getItem(0).getData(), (Execution) deleted.getData())));
+
+    // The tab of run-1 is active now, but the tree did not follow it
+    assertEquals(1, folder.getItemCount());
+    assertEquals("run-1", perspective.getActiveViewer().getLogChannelId());
+    assertArrayEquals(new TreeItem[] {deleted}, tree.getSelection());
+
+    // The refresh after the delete: run-2 is gone
     tree.removeAll();
     addLocation("local", "run-1");
     addLocation("remote", "run-1", "run-3");
-    perspective.restoreSelectedExecutions(keys);
+    perspective.restoreSelection(rows);
 
     assertEquals(0, tree.getSelectionCount());
+  }
+
+  @Test
+  void closingTheActiveTabSelectsTheNextTabsExecution() {
+    perspective.addViewer(new StubViewer("local", "run-1"));
+    perspective.addViewer(new StubViewer("local", "run-2"));
+
+    perspective.closeTab(null, folder.getSelection());
+
+    assertSelected("local", "run-1");
+  }
+
+  @Test
+  void closingABackgroundTabKeepsTheTreeSelection() {
+    perspective.addViewer(new StubViewer("local", "run-1"));
+    perspective.addViewer(new StubViewer("remote", "run-3"));
+    TreeItem[] picked = {tree.getItem(0).getItem(1), tree.getItem(1).getItem(0)};
+    tree.setSelection(picked);
+
+    perspective.closeTab(null, folder.getItem(0));
+
+    assertEquals("run-3", perspective.getActiveViewer().getLogChannelId());
+    assertArrayEquals(picked, tree.getSelection());
   }
 
   /** Two locations, both with an execution "run-1", as {@code refresh()} builds them. */
