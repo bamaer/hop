@@ -3,5 +3,17 @@
     "name" : "SERVER_IT_MARKER",
     "value" : "from-environment",
     "description" : "Distinctive environment variable used by main-0016 to prove hop-server applied -e / HOP_ENVIRONMENT_NAME config files (issue #8284)."
+  }, {
+    "name" : "ASYNC_IT_0024_ON",
+    "value" : "Y",
+    "description" : "main-0024: enables async web service async-0024-variable-on (issue #5963)."
+  }, {
+    "name" : "ASYNC_IT_0024_OFF",
+    "value" : "no",
+    "description" : "main-0024: disables async web service async-0024-variable-off (issue #5963)."
+  }, {
+    "name" : "ASYNC_IT_0024_INVALID",
+    "value" : "maybe",
+    "description" : "main-0024: invalid value, async web service async-0024-variable-invalid refuses calls (issue #5963)."
   } ]
 }
